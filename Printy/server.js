@@ -370,11 +370,13 @@ app.use((error, req, res, next) => {
 
 db.ready
     .then(() => {
-        app.listen(PORT, () => {
-            console.log(`Printy está funcionando en http://localhost:${PORT}`);
+        app.listen(PORT, '0.0.0.0', () => {
+            console.log('Printy funcionando correctamente');
+            console.log(`Puerto: ${PORT}`);
+            console.log('IP: http://172.16.1.86:3000');
         });
     })
     .catch((error) => {
-        console.error('No se pudo inicializar la base de datos:', error.message);
+        console.error('Error:', error.message);
         process.exit(1);
     });
