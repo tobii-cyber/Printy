@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Printy - Centro de Impresión</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://sdk.mercadopago.com/js/v2"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        printy: {
+                            50: '#ffe6f2',
+                            100: '#ffb3d9',
+                            500: '#ff66b2',
+                            600: '#ff3399',
+                            700: '#e60073'
+                        }
+                    },
+                    fontFamily: { sans: ['Inter', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        .receipt-ticket {
+            background: #fff;
+            border-top: 4px dashed #ff3399;
+            border-bottom: 4px dashed #ff3399;
+            position: relative;
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #ffe6f2; }
+        ::-webkit-scrollbar-thumb { background: #ffb3d9; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #ff66b2; }
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    </style>
+</head>
+
+<body class="bg-printy-50 min-h-screen text-gray-800 font-sans selection:bg-printy-500 selection:text-white">
+
+    <nav class="bg-white shadow-md border-b-4 border-printy-500 py-4 px-6 sticky top-0 z-10">
+        <div class="max-w-5xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-printy-100 text-printy-700 p-2 rounded-lg">
+                    <i class="fa-solid fa-print text-2xl"></i>
+                </div>
+                <h1 class="text-3xl font-extrabold text-printy-600 tracking-tight">Printy</h1>
+            </div>
+            <div class="text-sm font-medium text-gray-500 hidden sm:block">
+                Tu centro de impresión rápido y fácil
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8 mt-4">
+        <div id="message-box" class="hidden mb-6 p-4 rounded-xl text-white font-medium shadow-sm transition-all duration-300">
+            <span id="message-text"></span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-2 space-y-6">
+                <!-- File Upload -->
+                <div class="bg-white rounded-2xl shadow-sm border border-printy-100 p-6 sm:p-8">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-file-circle-plus text-printy-500"></i>
+                        1. Sube tus archivos
+                    </h2>
+                    <div class="relative group">
+                        <input type="file" id="file-upload" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
+                            class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                        <div class="border-2 border-dashed border-printy-500 bg-printy-50 rounded-xl p-8 text-center transition-colors group-hover:bg-printy-100 group-hover:border-printy-600">
+                            <i class="fa-solid fa-cloud-arrow-up text-4xl text-printy-500 mb-3"></i>
+                            <p class="text-gray-700 font-medium text-lg">Haz clic o arrastra tus archivos aquí</p>
+                            <p class="text-sm text-gray-500 mt-1">Formatos: PDF, Word, Excel, JPG, PNG</p>
+                        </div>
+                    </div>
+                    <div id="loading-indicator" class="hidden mt-4 text-center text-printy-600 font-medium flex justify-center items-center gap-2">
+                        <i class="fa-solid fa-spinner fa-spin"></i> Analizando documentos...
+                    </div>
+                </div>
+
+                <!-- Files List -->
+                <div class="bg-white rounded-2xl shadow-sm border border-printy-100 p-6 sm:p-8" id="files-card">
+                    <h2 class="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
+                        <i class="fa-solid fa-list-check text-printy-500"></i>
+                        2. Archivos Subidos
+                    </h2>
+                    <div id="files-list" class="space-y-3">
+                        <div id="empty-state" class="text-center py-8 text-gray-500">No hay archivos subidos aún.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Summary -->
+            <div class="lg:col-span-1">
+                <div class="bg-white rounded-2xl shadow-sm border border-printy-100 p-6 sticky top-24">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-4">Resumen del Pedido</h2>
+                    <div class="space-y-4 mb-6">
+                        <div class="flex justify-between text-gray-600">
+                            <span>Archivos Totales:</span>
+                            <span id="summary-files" class="font-medium">0</span>
+                        </div>
+                        <div class="flex justify-between text-gray-600">
+                            <span>Páginas a imprimir:</span>
+                            <span id="summary-pages" class="font-medium">0</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-printy-50 rounded-lg p-3 mb-6 space-y-2">
+                        <div class="flex justify-between text-sm text-gray-600">
+                            <span>Precio B/N por página:</span>
+                            <span id="price-bw" class="font-bold text-gray-800">Cargando...</span>
+                        </div>
+                        <div class="flex justify-between text-sm text-gray-600">
+                            <span>Precio Color por página:</span>
+                            <span id="price-color" class="font-bold text-gray-800">Cargando...</span>
+                        </div>
+                        <div id="price-status" class="text-xs text-gray-500 pt-1">
+                            <i class="fa-solid fa-spinner fa-spin"></i> Consultando precios...
+                        </div>
+                    </div>
+
+                    <div class="border-t pt-4 mb-6">
+                        <div class="flex justify-between items-end">
+                            <span class="text-lg font-bold text-gray-800">Total a pagar:</span>
+                            <span class="text-3xl font-extrabold text-printy-600" id="total-price">$0,00</span>
+                        </div>
+                    </div>
+
+                    <button id="btn-generate-receipt" disabled
+                        class="w-full bg-printy-500 hover:bg-printy-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold py-4 px-6 rounded-xl transition-colors shadow-md shadow-printy-100 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-receipt"></i> Generar Comprobante y Pagar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Receipt Modal -->
+    <div id="receipt-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 backdrop-blur-sm hidden items-center justify-center z-50 p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-lg shadow-2xl max-w-sm w-full overflow-hidden transform scale-95 transition-transform duration-300" id="receipt-content">
+            <div class="bg-printy-600 p-6 text-center text-white relative">
+                <i class="fa-solid fa-circle-check text-4xl mb-2 text-printy-100"></i>
+                <h3 class="text-2xl font-bold">¡Pedido Listo!</h3>
+                <p class="text-printy-100 text-sm mt-1">Realiza tu pago para iniciar la impresión</p>
+                <div class="absolute -bottom-2 left-0 right-0 h-4 flex justify-around overflow-hidden">
+                    <div class="w-full h-full bg-[radial-gradient(circle_at_bottom,transparent_3px,#fff_4px)] bg-[size:10px_10px]"></div>
+                </div>
+            </div>
+
+            <div class="p-8 pt-6 receipt-ticket bg-white">
+                <div class="text-center mb-6">
+                    <h4 class="font-bold text-gray-800 text-lg tracking-widest">PRINTY S.A.</h4>
+                    <p class="text-xs text-gray-500 mt-1" id="receipt-date"></p>
+                    <p class="text-xs text-gray-500 mt-1" id="receipt-order"></p>
+                </div>
+
+                <div id="receipt-items-container" class="space-y-4 text-sm text-gray-700 border-b border-gray-200 pb-6 mb-6 max-h-60 overflow-y-auto pr-2"></div>
+
+                <div class="flex justify-between items-center bg-printy-50 p-4 rounded-lg">
+                    <span class="font-bold text-gray-800 text-lg">TOTAL</span>
+                    <span class="font-extrabold text-printy-600 text-2xl" id="receipt-total"></span>
+                </div>
+            </div>
+
+            <div id="wallet_container" class="px-6 pb-4 bg-white"></div>
+
+            <div class="p-6 bg-gray-50 flex gap-3">
+                <button id="btn-close-modal" class="flex-1 bg-white border border-gray-300 text-gray-700 font-bold py-2 px-4 rounded-lg hover:bg-gray-100 transition-colors">
+                    Cerrar
+                </button>
+                <button id="btn-copy-receipt" class="flex-1 bg-printy-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-printy-600 transition-colors flex justify-center items-center gap-2">
+                    <i class="fa-solid fa-copy"></i> Copiar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // REEMPLAZAR POR TU PUBLIC KEY REAL DE MERCADO PAGO
+        const mp = new MercadoPago('APP_USR-3ea065e5-6630-41b1-9fee-6c220d4eea45', { locale: 'es-AR' });
+
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const state = {
+            files: [],
+            prices: { bw: null, color: null },
+            pricesLoaded: false,
+            submitting: false
+        };
+
+        let fileIdCounter = 0;
+        let lastReceiptTotal = 0;
+        let lastOrderId = null;
+
+        const fileInput = document.getElementById('file-upload');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const filesListContainer = document.getElementById('files-list');
+        const emptyState = document.getElementById('empty-state');
+        const btnGenerateReceipt = document.getElementById('btn-generate-receipt');
+        const messageBox = document.getElementById('message-box');
+        const messageText = document.getElementById('message-text');
+        const modal = document.getElementById('receipt-modal');
+        const modalContent = document.getElementById('receipt-content');
+        const sumFiles = document.getElementById('summary-files');
+        const sumPages = document.getElementById('summary-pages');
+        const totalPriceDisplay = document.getElementById('total-price');
+        const priceBwDisplay = document.getElementById('price-bw');
+        const priceColorDisplay = document.getElementById('price-color');
+        const priceStatus = document.getElementById('price-status');
+
+        function showMessage(msg, isError = false) {
+            messageText.textContent = msg;
+            messageBox.classList.remove('hidden', 'bg-green-500', 'bg-red-500');
+            messageBox.classList.add(isError ? 'bg-red-500' : 'bg-green-500');
+            messageBox.style.display = 'block';
+            setTimeout(() => { messageBox.style.display = 'none'; }, 5000);
+        }
+
+        function formatCurrency(amount) {
+            return '$' + Number(amount).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function escapeHTML(value) {
+            return String(value).replace(/[&<>"']/g, character => {
+                const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+                return entities[character];
+            });
+        }
+
+        // Calcula cuántas páginas reales representan rangos como "1-3, 5"
+        function parsePageSelection(rangeStr, totalPages) {
+            if (!rangeStr || rangeStr.trim() === '') {
+                return { valid: true, count: totalPages, label: 'Todas' };
+            }
+
+            const selectedPages = new Set();
+            const parts = rangeStr.split(',');
+
+            for (const part of parts) {
+                const trimmed = part.trim();
+                if (!trimmed) continue;
+
+                if (trimmed.includes('-')) {
+                    const bounds = trimmed.split('-');
+                    if (bounds.length !== 2) return { valid: false, error: 'Formato inválido' };
+                    
+                    const start = parseInt(bounds[0], 10);
+                    const end = parseInt(bounds[1], 10);
+
+                    if (isNaN(start) || isNaN(end) || start < 1 || end > totalPages || start > end) {
+                        return { valid: false, error: `Rango fuera de límite (1 a ${totalPages})` };
+                    }
+                    for (let i = start; i <= end; i++) selectedPages.add(i);
+                } else {
+                    const page = parseInt(trimmed, 10);
+                    if (isNaN(page) || page < 1 || page > totalPages) {
+                        return { valid: false, error: `Página fuera de límite (1 a ${totalPages})` };
+                    }
+                    selectedPages.add(page);
+                }
+            }
+
+            if (selectedPages.size === 0) return { valid: false, error: 'Escribe un número válido' };
+            return { valid: true, count: selectedPages.size, label: rangeStr.trim() };
+        }
+
+        async function loadPrices(silent = false) {
+            try {
+                const response = await fetch('/api/precios', { method: 'GET', cache: 'no-store' });
+                if (!response.ok) throw new Error('No se pudieron obtener los precios.');
+
+                const data = await response.json();
+                const bw = Number(data.bw);
+                const color = Number(data.color);
+
+                if (!Number.isFinite(bw) || !Number.isFinite(color) || bw < 0 || color < 0) {
+                    throw new Error('Precios inválidos.');
+                }
+
+                const changed = state.prices.bw !== bw || state.prices.color !== color;
+                state.prices.bw = bw;
+                state.prices.color = color;
+                state.pricesLoaded = true;
+
+                priceBwDisplay.textContent = formatCurrency(bw);
+                priceColorDisplay.textContent = formatCurrency(color);
+                priceStatus.innerHTML = '<i class="fa-solid fa-circle-check text-green-600"></i> Precios actualizados';
+
+                if (changed) {
+                    state.files.forEach(file => calculateSubtotal(file));
+                    updateUI();
+                } else {
+                    updateButtonState();
+                }
+                return true;
+            } catch (error) {
+                priceStatus.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-red-500"></i> Error en precios';
+                if (!state.pricesLoaded) {
+                    priceBwDisplay.textContent = 'No disponible';
+                    priceColorDisplay.textContent = 'No disponible';
+                    updateButtonState();
+                    if (!silent) showMessage('No se pudieron cargar los precios.', true);
+                }
+                return false;
+            }
+        }
+
+        loadPrices();
+        setInterval(() => loadPrices(true), 30000);
+
+        function updateButtonState() {
+            const hasInvalidRange = state.files.some(f => f.rangeError !== null);
+            btnGenerateReceipt.disabled = state.files.length === 0 || !state.pricesLoaded || state.submitting || hasInvalidRange;
+        }
+
+        function calculateSubtotal(file) {
+            const parsed = parsePageSelection(file.pageRange, file.totalPages);
+            if (!parsed.valid) {
+                file.rangeError = parsed.error;
+                file.pagesToPrint = 0;
+                file.subtotal = 0;
+                return;
+            }
+
+            file.rangeError = null;
+            file.pagesToPrint = parsed.count;
+
+            if (!state.pricesLoaded) {
+                file.subtotal = 0;
+                return;
+            }
+            file.subtotal = file.pagesToPrint * file.copies * state.prices[file.colorMode];
+        }
+
+        function updateUI() {
+            let totalPagesAll = 0;
+            let grandTotal = 0;
+            filesListContainer.innerHTML = '';
+
+            if (state.files.length === 0) {
+                emptyState.style.display = 'block';
+                filesListContainer.appendChild(emptyState);
+            } else {
+                emptyState.style.display = 'none';
+
+                state.files.forEach(f => {
+                    calculateSubtotal(f);
+                    totalPagesAll += f.pagesToPrint * f.copies;
+                    grandTotal += f.subtotal;
+
+                    const row = document.createElement('div');
+                    row.className = 'flex flex-col gap-3 bg-gray-50 p-4 rounded-xl border border-gray-200 hover:border-printy-200 transition-colors';
+
+                    const safeName = escapeHTML(f.name);
+                    const safeRange = escapeHTML(f.pageRange);
+                    const currentPrice = state.pricesLoaded ? formatCurrency(state.prices[f.colorMode]) : 'Cargando...';
+
+                    row.innerHTML = `
+                        <div class="flex justify-between items-start gap-2">
+                            <div class="min-w-0 flex-1">
+                                <div class="truncate font-bold text-gray-800 text-sm" title="${safeName}">${safeName}</div>
+                                <div class="text-xs text-gray-500 mt-0.5">
+                                    ${f.isPdf ? '<i class="fa-regular fa-file-pdf text-red-500"></i> PDF' : '<i class="fa-regular fa-file text-blue-500"></i> Documento'} 
+                                    • Total: <strong>${f.totalPages} pág.</strong>
+                                </div>
+                            </div>
+                            <button onclick="removeFile(${f.id})" class="text-gray-400 hover:text-red-500 transition-colors p-1.5 rounded-md hover:bg-red-50" title="Eliminar">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 items-start pt-2 border-t border-gray-200/60">
+                            <!-- Total Páginas del doc (editable si no es PDF) -->
+                            <div class="sm:col-span-2">
+                                <label class="text-[10px] uppercase font-bold text-gray-400 block mb-1">Pág. Doc</label>
+                                <input type="number" min="1" value="${f.totalPages}"
+                                    ${f.isPdf ? 'readonly title="Detectado automáticamente"' : 'title="Total de páginas del archivo"'}
+                                    onchange="updateFile(${f.id}, 'totalPages', this.value)"
+                                    class="w-full bg-white border border-gray-300 rounded-md px-2 py-1.5 outline-none text-xs font-semibold ${f.isPdf ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : ''}">
+                            </div>
+
+                            <!-- Selección exacta de páginas -->
+                            <div class="sm:col-span-4">
+                                <label class="text-[10px] uppercase font-bold text-gray-400 block mb-1">A imprimir (Ej: 1-3, 5)</label>
+                                <input type="text" placeholder="Todas (${f.totalPages})" value="${safeRange}"
+                                    onchange="updateFile(${f.id}, 'pageRange', this.value)"
+                                    class="w-full bg-white border ${f.rangeError ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300 focus:ring-2 focus:ring-printy-300'} rounded-md px-2 py-1.5 outline-none text-xs font-semibold">
+                                ${f.rangeError 
+                                    ? `<span class="text-[10px] text-red-500 font-medium block mt-1">${f.rangeError}</span>` 
+                                    : `<span class="text-[10px] text-printy-600 font-medium block mt-1">Se imprimen ${f.pagesToPrint} pág.</span>`}
+                            </div>
+
+                            <!-- Copias -->
+                            <div class="sm:col-span-2">
+                                <label class="text-[10px] uppercase font-bold text-gray-400 block mb-1">Copias</label>
+                                <input type="number" min="1" value="${f.copies}" onchange="updateFile(${f.id}, 'copies', this.value)"
+                                    class="w-full bg-white border border-gray-300 rounded-md px-2 py-1.5 focus:ring-2 focus:ring-printy-300 outline-none text-xs font-semibold">
+                            </div>
+
+                            <!-- Modo -->
+                            <div class="sm:col-span-2">
+                                <label class="text-[10px] uppercase font-bold text-gray-400 block mb-1">Modo</label>
+                                <select onchange="updateFile(${f.id}, 'colorMode', this.value)" class="w-full bg-white border border-gray-300 rounded-md px-1.5 py-1.5 outline-none text-xs font-semibold">
+                                    <option value="bw" ${f.colorMode === 'bw' ? 'selected' : ''}>B/N</option>
+                                    <option value="color" ${f.colorMode === 'color' ? 'selected' : ''}>Color</option>
+                                </select>
+                                <span class="text-[10px] text-gray-400 block mt-1">${currentPrice}</span>
+                            </div>
+
+                            <!-- Subtotal -->
+                            <div class="col-span-2 sm:col-span-2 text-right flex flex-col justify-center sm:pt-5">
+                                <span class="font-extrabold text-printy-600 text-sm">${formatCurrency(f.subtotal)}</span>
+                            </div>
+                        </div>
+                    `;
+                    filesListContainer.appendChild(row);
+                });
+            }
+
+            sumFiles.textContent = state.files.length;
+            sumPages.textContent = totalPagesAll;
+            totalPriceDisplay.textContent = formatCurrency(grandTotal);
+            updateButtonState();
+        }
+
+        window.updateFile = function(id, field, value) {
+            const file = state.files.find(f => f.id === id);
+            if (!file) return;
+
+            if (field === 'totalPages' || field === 'copies') {
+                let parsed = parseInt(value, 10);
+                file[field] = (isNaN(parsed) || parsed < 1) ? 1 : parsed;
+            } else if (field === 'colorMode') {
+                if (value === 'bw' || value === 'color') file[field] = value;
+            } else if (field === 'pageRange') {
+                file.pageRange = value;
+            }
+
+            calculateSubtotal(file);
+            updateUI();
+        };
+
+        window.removeFile = function(id) {
+            state.files = state.files.filter(f => f.id !== id);
+            updateUI();
+        };
+
+        fileInput.addEventListener('change', async (e) => {
+            const uploadedFiles = Array.from(e.target.files);
+            if (uploadedFiles.length === 0) return;
+
+            loadingIndicator.classList.remove('hidden');
+            let hasNonPdf = false;
+
+            try {
+                for (const file of uploadedFiles) {
+                    let totalPages = 1;
+                    let isPdf = false;
+
+                    if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+                        isPdf = true;
+                        try {
+                            const arrayBuffer = await file.arrayBuffer();
+                            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                            totalPages = pdf.numPages;
+                        } catch (error) {
+                            isPdf = false;
+                            hasNonPdf = true;
+                        }
+                    } else {
+                        hasNonPdf = true;
+                    }
+
+                    const newFile = {
+                        id: fileIdCounter++,
+                        name: file.name,
+                        type: file.type,
+                        isPdf,
+                        totalPages,
+                        pageRange: '',
+                        pagesToPrint: totalPages,
+                        rangeError: null,
+                        copies: 1,
+                        colorMode: 'bw',
+                        subtotal: 0,
+                        originalFile: file
+                    };
+                    calculateSubtotal(newFile);
+                    state.files.push(newFile);
+                }
+
+                updateUI();
+                showMessage(hasNonPdf ? 'Archivos cargados. Indica el total de páginas en los archivos que no son PDF.' : `${uploadedFiles.length} archivo(s) procesado(s).`);
+            } catch (error) {
+                showMessage('Error al procesar archivos.', true);
+            } finally {
+                loadingIndicator.classList.add('hidden');
+                fileInput.value = '';
+            }
+        });
+
+        btnGenerateReceipt.addEventListener('click', async () => {
+            if (state.files.length === 0 || state.submitting) return;
+            state.submitting = true;
+            updateButtonState();
+
+            try {
+                const pricesUpdated = await loadPrices(true);
+                if (!pricesUpdated) throw new Error('No se verificaron los precios actuales.');
+
+                const formData = new FormData();
+                state.files.forEach(f => formData.append('files', f.originalFile));
+
+                const items = state.files.map(f => ({
+                    totalPages: f.totalPages,
+                    pageRange: f.pageRange.trim() || 'Todas',
+                    copies: f.copies,
+                    colorMode: f.colorMode
+                }));
+                formData.append('items', JSON.stringify(items));
+
+                const response = await fetch('/api/pedidos', { method: 'POST', body: formData });
+                const resultado = await response.json();
+
+                if (!response.ok) throw new Error(resultado.error || 'No se pudo guardar el pedido.');
+
+                lastOrderId = 'Pendiente de pago';
+                lastReceiptTotal = Number(resultado.total);
+
+                const now = new Date();
+                document.getElementById('receipt-date').textContent = now.toLocaleDateString('es-AR') + ' ' + now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+                document.getElementById('receipt-order').textContent = 'Estado: Esperando confirmación de pago';
+
+                const receiptItemsContainer = document.getElementById('receipt-items-container');
+                receiptItemsContainer.innerHTML = '';
+
+                state.files.forEach(f => {
+                    const rangoTexto = f.pageRange.trim() ? `Págs: ${escapeHTML(f.pageRange.trim())}` : 'Todas las págs.';
+                    const itemEl = document.createElement('div');
+                    itemEl.className = 'flex flex-col mb-3 pb-3 border-b border-gray-100 last:border-0 last:mb-0 last:pb-0';
+                    itemEl.innerHTML = `
+                        <div class="font-medium text-gray-800 break-words mb-1 text-xs">${escapeHTML(f.name)}</div>
+                        <div class="text-[11px] text-printy-600 font-medium mb-1">${rangoTexto} (${f.pagesToPrint} pág.)</div>
+                        <div class="flex justify-between text-gray-500 text-xs">
+                            <span>${f.pagesToPrint} pág x ${f.copies} copias (${f.colorMode === 'bw' ? 'B/N' : 'Color'})</span>
+                            <span class="font-bold text-gray-800">${formatCurrency(f.subtotal)}</span>
+                        </div>
+                    `;
+                    receiptItemsContainer.appendChild(itemEl);
+                });
+
+                document.getElementById('receipt-total').textContent = formatCurrency(lastReceiptTotal);
+                showMessage('¡Pedido guardado correctamente! Número: ' + resultado.pedidoId);
+
+                if (resultado.preferenciaId) {
+                    document.getElementById('wallet_container').innerHTML = '';
+                    mp.bricks().create("wallet", "wallet_container", {
+                        initialization: { preferenceId: resultado.preferenciaId },
+                        customization: { texts: { valueProp: 'smart_option' } }
+                    });
+                }
+
+                modal.style.display = 'flex';
+                setTimeout(() => {
+                    modal.classList.remove('opacity-0');
+                    modalContent.classList.remove('scale-95');
+                    modalContent.classList.add('scale-100');
+                }, 10);
+
+            } catch (error) {
+                showMessage(error.message, true);
+            } finally {
+                state.submitting = false;
+                updateButtonState();
+            }
+        });
+
+        function closeModal() {
+            modal.classList.add('opacity-0');
+            modalContent.classList.remove('scale-100');
+            modalContent.classList.add('scale-95');
+            setTimeout(() => { modal.style.display = 'none'; }, 300);
+        }
+
+        document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+        document.getElementById('btn-copy-receipt').addEventListener('click', async () => {
+            let textToCopy = `--- COMPROBANTE PRINTY ---\nPedido N.º: ${lastOrderId}\nFecha: ${document.getElementById('receipt-date').textContent}\n\nDetalle:\n`;
+            state.files.forEach(f => {
+                const rango = f.pageRange.trim() || 'Todas';
+                textToCopy += `- ${f.name}\n  Imprimir: ${rango} (${f.pagesToPrint} pág) x ${f.copies} copia(s)\n  Subtotal: ${formatCurrency(f.subtotal)}\n\n`;
+            });
+            textToCopy += `--------------------------\nTOTAL: ${formatCurrency(lastReceiptTotal)}`;
+
+            try {
+                await navigator.clipboard.writeText(textToCopy);
+                const copyBtn = document.getElementById('btn-copy-receipt');
+                const originalHtml = copyBtn.innerHTML;
+                copyBtn.innerHTML = '<i class="fa-solid fa-check"></i> Copiado';
+                copyBtn.classList.replace('bg-printy-500', 'bg-green-500');
+                copyBtn.classList.replace('hover:bg-printy-600', 'hover:bg-green-600');
+                setTimeout(() => {
+                    copyBtn.innerHTML = originalHtml;
+                    copyBtn.classList.replace('bg-green-500', 'bg-printy-500');
+                    copyBtn.classList.replace('hover:bg-green-600', 'hover:bg-printy-600');
+                }, 2000);
+            } catch (error) {
+                showMessage('No se pudo copiar el comprobante.', true);
+            }
+        });
+
+        updateUI();
+    </script>
+</body>
+</html>

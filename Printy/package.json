@@ -1,0 +1,16 @@
+{
+  "name": "printy",
+  "version": "1.0.0",
+  "description": "Sistema de pedidos para un centro de impresion",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mercadopago": "^3.6.2",
+    "multer": "^2.0.2",
+    "sqlite3": "^5.1.7"
+  }
+}
